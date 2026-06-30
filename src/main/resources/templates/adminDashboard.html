@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Employee Directory</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+
+<div class="container mt-4">
+    <h1>Employee Directory</h1>
+    <button onclick="goToAddEmployee()"
+            id="addBtn"
+            class="btn btn-success d-none">
+        Add Employee
+    </button>
+    <hr>
+    <table class="table table-bordered table-striped">
+        <thead>
+        <tr>
+            <th>First Name</th>
+            <th>Last Name</th>
+            <th>Email</th>
+            <th>Department</th>
+            <th>Action</th>
+        </tr>
+        </thead>
+        <tbody id="employeeTableBody">
+        </tbody>
+    </table>
+</div>
+
+<script>
+
+    const token = localStorage.getItem('jwt_token');
+    let currentRole = null;
+    let currentEmployeeId = null;
+
+    // Step 1 - first find out who is logged in
+    findOutWhoIsLoggedIn();
+
+    function findOutWhoIsLoggedIn() {
+
+        // No token means not logged in
+        if (!token) {
+            window.location.href = '/web/emp/login';
+            return;
+        }
+
+        fetch('/api/emp/me', {
+            headers: {
+                'Authorization': 'Bearer ' + token
+            }
+        })
+        .then(function(response) {
+
+            // Token is invalid or expired
+            if (response.status === 401) {
+                localStorage.removeItem('jwt_token');
+                window.location.href = '/web/emp/login';
+                return;
+            }
+            return response.json();
+        })
+        .then(function(data) {
+
+            // Save role and employeeId
+            currentRole = data.role;
+            currentEmployeeId = data.employeeId;
+
+            // Show Add button only for admin
+            if (currentRole === 'ROLE_ADMIN') {
+                document.getElementById('addBtn')
+                        .classList.remove('d-none');
+            }
+
+            // Now load employees
+            loadEmployees();
+        });
+    }
+
+    function loadEmployees() {
+        fetch('/api/emp/getEmployee', {
+            headers: {
+                'Authorization': 'Bearer ' + token
+            }
+        })
+        .then(function(response) {
+            return response.json();
+        })
+        .then(function(employees) {
+            buildTable(employees);
+        });
+    }
+
+    function buildTable(employees) {
+        const tbody = document.getElementById('employeeTableBody');
+        tbody.innerHTML = '';
+
+        employees.forEach(function(emp) {
+
+            let buttons = '';
+
+            if (currentRole === 'ROLE_ADMIN') {
+
+                // Admin sees Update + Delete for everyone
+                buttons = `
+                    <button onclick="goToUpdate(${emp.id})"
+                            class="btn btn-info btn-sm">Update</button>
+                    <button onclick="deleteEmployee(${emp.id})"
+                            class="btn btn-danger btn-sm">Delete</button>
+                `;
+
+            } else {
+
+                // Employee only sees Update for their own row
+                if (emp.id === currentEmployeeId) {
+                    buttons = `
+                        <button onclick="goToUpdate(${emp.id})"
+                                class="btn btn-info btn-sm">Update</button>
+                    `;
+                } else {
+                    buttons = '<span class="text-muted">No Access</span>';
+                }
+            }
+
+            tbody.innerHTML += `
+                <tr>
+                    <td>${emp.firstName}</td>
+                    <td>${emp.lastName}</td>
+                    <td>${emp.email}</td>
+                    <td>${emp.department}</td>
+                    <td>${buttons}</td>
+                </tr>
+            `;
+        });
+    }
+
+    function deleteEmployee(id) {
+        if (!confirm('Are you sure you want to delete?')) return;
+
+        fetch('/api/emp/delete/' + id, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': 'Bearer ' + token
+            }
+        })
+        .then(function() {
+            loadEmployees(); // refresh table
+        });
+    }
+
+    function goToUpdate(id) {
+        window.location.href = '/web/emp/updateEmployee?employeeId=' + id;
+    }
+
+    function goToAddEmployee() {
+        window.location.href = '/web/emp/addEmployee';
+    }
+
+</script>
+
+</body>
+</html>
